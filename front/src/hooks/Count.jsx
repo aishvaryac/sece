@@ -1,9 +1,15 @@
+<<<<<<< HEAD
 
 import { useEffect, useState } from "react";
+=======
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+>>>>>>> 8c496f6dd7c3c0ef5926e039d249209ab34b33a7
 
 const Count = () => {
   const [count, setCount] = useState(0);
 
+<<<<<<< HEAD
   useEffect(() => {
     console.log("From useEffect");
   }, []);
@@ -36,6 +42,12 @@ const Count = () => {
           Reset
         </button>
       </div>
+=======
+  return (
+    <div>
+      <h3>Count: {count}</h3>
+      <Button onClick={() => setCount((c) => c + 1)}>Increase</Button>
+>>>>>>> 8c496f6dd7c3c0ef5926e039d249209ab34b33a7
     </div>
   );
 };
