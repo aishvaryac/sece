@@ -1,0 +1,89 @@
+
+const cloudinary = require('../config/cloudinary');
+
+const uploadCloudinary = async (req, res, next) => {
+    try {
+        console.log('\n===== UPLOAD DEBUG =====');
+
+        console.log('FILE:', req.file ? 'Received' : 'Missing');
+        console.log('BODY:', req.body);
+        console.log('BUFFER:', !!req.file?.buffer);
+        console.log('IMAGE URL:', req.body?.imageUrl);
+
+        let result;
+
+        // Upload image file
+        if (req.file) {
+
+            if (!Buffer.isBuffer(req.file.buffer)) {
+                throw new Error('Uploaded file buffer is invalid');
+            }
+
+            console.log('Starting Cloudinary file upload...');
+
+            result = await new Promise((resolve, reject) => {
+
+                const stream = cloudinary.uploader.upload_stream(
+                    {
+                        folder: 'PulseWorks_AI_Tasks',
+                        resource_type: 'image'
+                    },
+                    (error, uploadedImage) => {
+                        if (error) {
+                            return reject(error);
+                        }
+
+                        resolve(uploadedImage);
+                    }
+                );
+
+                stream.end(req.file.buffer);
+            });
+
+        } else if (req.body?.imageUrl) {
+
+            console.log('Starting Cloudinary URL upload...');
+
+            result = await cloudinary.uploader.upload(
+                req.body.imageUrl,
+                {
+                    folder: 'PulseWorks_AI_Tasks',
+                    resource_type: 'image'
+                }
+            );
+
+        } else {
+
+            return res.status(400).json({
+                success: false,
+                message: 'Please provide an image file or image URL'
+            });
+        }
+
+        console.log('Cloudinary upload successful!');
+        console.log('Image URL:', result.secure_url);
+
+        return res.status(200).json({
+            success: true,
+            message: 'Image uploaded successfully',
+            data: {
+                imageUrl: result.secure_url,
+                publicId: result.public_id,
+                format: result.format,
+                size: result.bytes
+            }
+        });
+
+    } catch (error) {
+
+        console.error('===== UPLOAD ERROR =====');
+        console.error(error.stack || error);
+
+        return res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+module.exports = { uploadCloudinary };
