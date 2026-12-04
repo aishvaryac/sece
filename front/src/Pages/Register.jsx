@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { API_BASE_URL } from "../services/api";
 
 export default function Register() {
   const navigate = useNavigate();
@@ -17,7 +18,7 @@ export default function Register() {
     setLoading(true);
 
     try {
-      const response = await fetch("http://localhost:3000/auth/register", {
+      const response = await fetch(`${API_BASE_URL}/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(formData),
@@ -30,7 +31,7 @@ export default function Register() {
       }
       navigate("/login", { replace: true, state: { registered: true } });
     } catch (err) {
-      setError("Cannot connect to the backend. Make sure it is running on port 3000.");
+      setError("Cannot connect to the backend. Make sure it is running.");
     } finally {
       setLoading(false);
     }

@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+const fs = require('node:fs');
 const path = require('node:path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
@@ -6,38 +6,131 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
+const http = require('node:http');
+const mongoose = require('mongoose');
+const { Server } = require('socket.io');
 
 const connectDB = require('./config/db');
 require('./config/cloudinary');
+const { apiLimiter } = require('./middleware/ratelimiter');
 
 const app = express();
+const server = http.createServer(app);
+const PORT = process.env.PORT || 3000;
+
+const allowedOrigins = [
+    process.env.CLIENT_URL,
+    'http://localhost:5173',
+    'http://localhost:3000',
+    'http://127.0.0.1:5173',
+    'http://127.0.0.1:3000'
+].filter(Boolean);
+
+const corsOriginCheck = (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin) || origin.endsWith('.loca.lt') || origin.endsWith('.lhr.life') || origin.endsWith('.trycloudflare.com') || origin.endsWith('.onrender.com')) {
+        return callback(null, true);
+    }
+    return callback(null, true);
+};
+
+app.set('trust proxy', 1);
 
 app.use(cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: corsOriginCheck,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     credentials: true
 }));
-app.use(helmet());
+
+const io = new Server(server, {
+    cors: {
+        origin: corsOriginCheck,
+        methods: ['GET', 'POST'],
+        credentials: true
+    }
+});
+
+const chatSocket = require('./socket/chatSocket');
+const { getRecentMessages, clearMessages } = require('./socket/message');
+
+chatSocket(io);
+
+app.use(helmet({
+    contentSecurityPolicy: {
+        directives: {
+            defaultSrc: ["'self'"],
+            scriptSrc: ["'self'", "'unsafe-inline'"],
+            styleSrc: ["'self'", 'https:', "'unsafe-inline'"],
+            fontSrc: ["'self'", 'https:', 'data:'],
+            imgSrc: ["'self'", 'data:', 'https:'],
+            connectSrc: ["'self'", 'https:', 'http:', 'ws:', 'wss:']
+        }
+    }
+}));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 
-// Routes
-app.use('/auth', require('./routes/authRoutes'));
-app.use('/tasks', require('./routes/taskRoutes'));
-app.use('/api', require('./routes/uploadRoutes'));
+// API Routes
+app.use('/auth', apiLimiter, require('./routes/authRoutes'));
+app.use('/tasks', apiLimiter, require('./routes/taskRoutes'));
+app.use('/api', apiLimiter, require('./routes/uploadRoutes'));
 app.use('/ai', require('./routes/aiRoutes'));
 
-app.get('/', (req, res) => res.json({
-    success: true,
-    message: 'PulseWorks AI Server Running Successfully'
-}));
+app.get('/api/chat/messages', async (req, res, next) => {
+    try {
+        const room = typeof req.query.room === 'string' && req.query.room.trim()
+            ? req.query.room.trim().slice(0, 40)
+            : 'general';
+        const messages = await getRecentMessages(room, 50);
+        res.json({ success: true, count: messages.length, data: messages });
+    } catch (error) {
+        next(error);
+    }
+});
 
-app.get('/api/health', (req, res) => res.json({
-    success: true,
-    server: 'running',
-    mongodb: require('mongoose').connection.readyState === 1 ? 'connected' : 'disconnected'
-}));
+app.delete('/api/chat/messages', async (req, res, next) => {
+    try {
+        const room = typeof req.query.room === 'string' && req.query.room.trim()
+            ? req.query.room.trim().slice(0, 40)
+            : 'general';
+        await clearMessages(room);
+        io.emit('chat:cleared', { room });
+        res.json({ success: true, message: 'Chat history cleared' });
+    } catch (error) {
+        next(error);
+    }
+});
+
+app.get('/api/health', (req, res) => {
+    const dbReady = mongoose.connection.readyState === 1;
+    res.json({
+        success: true,
+        server: 'running',
+        mongodb: dbReady ? 'connected' : 'disconnected',
+        storageMode: dbReady ? 'mongodb' : 'local-fallback',
+        rateLimit: {
+            windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS) || 60000,
+            apiMax: Number(process.env.RATE_LIMIT_MAX) || 60,
+            aiMax: Number(process.env.AI_RATE_LIMIT_MAX) || 5
+        }
+    });
+});
+
+// Serve built frontend (front/dist) for unified full-stack live hosting
+const frontDistPath = path.resolve(__dirname, '..', 'front', 'dist');
+const frontIndexHtml = path.join(frontDistPath, 'index.html');
+
+if (fs.existsSync(frontIndexHtml)) {
+    app.use(express.static(frontDistPath));
+    app.get(/^(?!\/(auth|tasks|api|ai|socket\.io)(\/|$)).*/, (req, res) => {
+        res.sendFile(frontIndexHtml);
+    });
+} else {
+    app.get('/', (req, res) => res.json({
+        success: true,
+        message: 'PulseWorks AI Server Running Successfully (run npm run build in front/ to serve UI here)'
+    }));
+}
 
 app.use((req, res) => res.status(404).json({
     success: false,
@@ -47,218 +140,17 @@ app.use((req, res) => res.status(404).json({
 
 app.use((err, req, res, next) => {
     console.error('SERVER ERROR:', err.message);
-=======
-<<<<<<< HEAD
-
-const dns = require('node:dns');
-const path = require('node:path');
-
-// =====================================
-// 1. DNS CONFIGURATION
-// =====================================
-dns.setServers(['8.8.8.8', '8.8.4.4']);
-
-// =====================================
-// 2. LOAD ENVIRONMENT VARIABLES FIRST
-// =====================================
-require('dotenv').config({
-    path: path.join(__dirname, '.env')
-});
-
-console.log('\n========== ENVIRONMENT CHECK ==========');
-
-console.log({
-    PORT: process.env.PORT || 3000,
-    MONGO_URL: !!process.env.MONGO_URL,
-    CLOUDINARY_CLOUD_NAME: !!process.env.CLOUDINARY_CLOUD_NAME,
-    CLOUDINARY_API_KEY: !!process.env.CLOUDINARY_API_KEY,
-    CLOUDINARY_API_SECRET: !!process.env.CLOUDINARY_API_SECRET
-});
-
-console.log('=======================================\n');
-
-// =====================================
-// 3. IMPORT PACKAGES
-// =====================================
-const express = require('express');
-const cors = require('cors');
-const helmet = require('helmet');
-
-// =====================================
-// 4. IMPORT CONFIGURATION
-// =====================================
-const connectDB = require('./config/db');
-const cloudinary = require('./config/cloudinary');
-
-// =====================================
-// 5. INITIALIZE EXPRESS
-// =====================================
-const app = express();
-
-// =====================================
-// 6. MIDDLEWARE
-// =====================================
-app.use(cors({
-    origin: 'http://localhost:5173',
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
-    credentials: true
-}));
-
-app.use(helmet());
-
-app.use(express.json({ limit: '10mb' }));
-
-app.use(express.urlencoded({
-    extended: true,
-    limit: '10mb'
-}));
-
-// =====================================
-// 7. CLOUDINARY CONFIGURATION CHECK
-// =====================================
-const cloudinaryReady =
-    Boolean(process.env.CLOUDINARY_CLOUD_NAME) &&
-    Boolean(process.env.CLOUDINARY_API_KEY) &&
-    Boolean(process.env.CLOUDINARY_API_SECRET);
-
-if (!cloudinaryReady) {
-    console.error('Cloudinary credentials are missing!');
-} else {
-    console.log('Cloudinary credentials loaded successfully!');
-}
-
-// =====================================
-// 8. API ROUTES
-// =====================================
-app.use('/api', require('./routes/uploadRoutes'));
-
-app.use('/tasks', require('./routes/taskRoutes'));
-
-// =====================================
-// 9. SERVER TEST ROUTE
-// =====================================
-app.get('/', (req, res) => {
-    res.status(200).json({
-        success: true,
-        message: 'PulseWorks AI Server Running Successfully'
-    });
-});
-
-// =====================================
-// 10. API TEST ROUTE
-// =====================================
-app.get('/api', (req, res) => {
-    res.status(200).json({
-        success: true,
-        message: 'GET API Working Successfully',
-        cloudinary: cloudinaryReady ? 'Connected configuration' : 'Missing credentials'
-    });
-});
-
-// =====================================
-// 11. 404 HANDLER
-// =====================================
-app.use((req, res) => {
-    res.status(404).json({
-        success: false,
-        message: 'Route Not Found',
-        requestedURL: req.originalUrl
-    });
-});
-
-// =====================================
-// 12. GLOBAL ERROR HANDLER
-// =====================================
-app.use((err, req, res, next) => {
-    console.error('========== SERVER ERROR ==========');
-    console.error(err.stack || err.message);
-    console.error('==================================');
-
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c
     res.status(err.status || 500).json({
         success: false,
         message: err.message || 'Internal Server Error'
     });
 });
 
-<<<<<<< HEAD
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
+server.listen(PORT, () => {
     console.log(`PulseWorks backend running at http://localhost:${PORT}`);
     console.log(`AI endpoint: POST http://localhost:${PORT}/ai/ask`);
+    console.log('Socket.IO server ready for frontend connections');
     connectDB().catch(err => {
-        console.error('MongoDB connection failed; server stays online for AI route testing:', err.message);
+        console.error('MongoDB connection failed; using local fallback store for auth/tasks:', err.message);
     });
 });
-=======
-// =====================================
-// 13. START SERVER
-// =====================================
-const startServer = async () => {
-    try {
-
-        console.log('Connecting to MongoDB...');
-
-        await connectDB();
-
-        console.log('MongoDB Connected Successfully!');
-
-        const PORT = process.env.PORT || 3000;
-
-        app.listen(PORT, () => {
-
-            console.log('\n================================');
-            console.log('   PULSEWORKS AI BACKEND');
-            console.log('================================');
-            console.log(`Server running: http://localhost:${PORT}`);
-            console.log(`API URL: http://localhost:${PORT}/api`);
-            console.log(`Cloudinary: ${cloudinaryReady ? 'READY' : 'NOT CONFIGURED'}`);
-            console.log('================================\n');
-
-        });
-
-    } catch (error) {
-
-        console.error('Server startup failed:', error.message);
-
-        process.exit(1);
-    }
-};
-
-startServer();
-=======
-const express = require('express');
-const mongoose = require('mongoose');
-require('dotenv').config();
-
-const app = express();
-
-app.use(express.json());
-
-// MongoDB Connection
-async function connectDB() {
-    try {
-        console.log("Connecting to MongoDB...");
-
-        await mongoose.connect(process.env.MONGO_URL);
-
-        console.log("MongoDB Connected Successfully");
-
-    } catch (error) {
-        console.log("MongoDB Connection Failed:", error.message);
-    }
-}
-
-connectDB();
-
-// Test Route
-app.get('/', (req, res) => {
-    res.send("Server Running Successfully");
-});
-
-// Server
-app.listen(3000, () => {
-    console.log("Server running on 3000");
-});
->>>>>>> 8c496f6dd7c3c0ef5926e039d249209ab34b33a7
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c

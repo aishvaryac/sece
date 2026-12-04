@@ -1,4 +1,3 @@
-
 import React, { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -8,44 +7,47 @@ import { z } from "zod";
 const registerSchema = z.object({
   name: z.string().min(3, "Name must have minimum 3 letters"),
   email: z.string().email("Enter valid email"),
-  password: z.string().min(8, "Password must contain at least 8 characters")
+  password: z.string().min(8, "Password must contain at least 8 characters"),
 });
 
 const Register = () => {
-
   const [formData, setFormData] = useState({
     name: "",
     email: "",
-    password: ""
+    password: "",
   });
+  const [status, setStatus] = useState({ type: "", text: "" });
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-
-    setFormData({
-      ...formData,
-      [name]: value
-    });
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-
     const result = registerSchema.safeParse(formData);
 
     if (result.success) {
-      alert("Registration Successful!");
-      console.log("Validation Success!");
-      console.log(formData);
+      setStatus({ type: "success", text: `Validation passed for ${formData.name}!` });
+      console.log("Validation Success!", formData);
     } else {
-      alert(result.error.issues[0].message);
+      setStatus({ type: "error", text: result.error.issues[0].message });
     }
   };
 
   return (
     <div>
+      {status.text && (
+        <p
+          role={status.type === "error" ? "alert" : "status"}
+          className={`mb-4 rounded-lg p-3 text-sm ${
+            status.type === "error" ? "bg-red-50 text-red-700" : "bg-green-50 text-green-800"
+          }`}
+        >
+          {status.text}
+        </p>
+      )}
       <form onSubmit={handleSubmit} className="space-y-4">
-
         <div>
           <Label htmlFor="name">Name:</Label>
           <Input
@@ -83,9 +85,8 @@ const Register = () => {
         </div>
 
         <Button type="submit" className="w-full">
-          Register
+          Validate &amp; Submit
         </Button>
-
       </form>
     </div>
   );

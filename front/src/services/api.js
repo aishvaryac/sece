@@ -1,8 +1,14 @@
 import axios from "axios";
 
+export const API_BASE_URL =
+  import.meta.env.VITE_API_URL !== undefined
+    ? import.meta.env.VITE_API_URL
+    : import.meta.env.DEV
+      ? "http://localhost:3000"
+      : "";
+
 const API = axios.create({
-<<<<<<< HEAD
-  baseURL: "http://localhost:3000",
+  baseURL: API_BASE_URL,
   headers: { "Content-Type": "application/json" },
 });
 
@@ -12,12 +18,6 @@ API.interceptors.request.use((config) => {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
-=======
-    baseURL: "http://localhost:3000",
-    headers: {
-        "Content-Type": "application/json"
-    }
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c
 });
 
 export default API;

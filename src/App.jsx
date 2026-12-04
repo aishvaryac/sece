@@ -11,10 +11,16 @@ import Service from "./Pages/Service";
 import Products from "./Pages/Products";
 import ProductDetails from "./Pages/ProductDetails";
 
+import SocketDemo from "./components/SocketDemo";
+
 const App = () => {
   return (
     <BrowserRouter>
+
       <Navbar />
+
+      {/* Socket.IO Connection */}
+      <SocketDemo />
 
       <Routes>
         <Route path="/" element={<Home />} />
@@ -24,6 +30,7 @@ const App = () => {
         <Route path="/products" element={<Products />} />
         <Route path="/productDetails/:id" element={<ProductDetails />} />
       </Routes>
+
     </BrowserRouter>
   );
 };

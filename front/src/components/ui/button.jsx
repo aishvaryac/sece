@@ -54,11 +54,4 @@ function Button({
   )
 }
 
-<<<<<<< HEAD
-=======
-<<<<<<< HEAD
-=======
-// eslint-disable-next-line react-refresh/only-export-components
->>>>>>> 8c496f6dd7c3c0ef5926e039d249209ab34b33a7
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c
 export { Button, buttonVariants }

@@ -1,209 +1,168 @@
-<<<<<<< HEAD
 const Task = require('../models/Task');
 const mongoose = require('mongoose');
+const { readStore, writeStore, generateId } = require('../utils/localStore');
+
+const isDbConnected = () => mongoose.connection.readyState === 1;
+const VALID_STATUSES = ['pending', 'in progress', 'completed'];
+const VALID_PRIORITIES = ['low', 'medium', 'high'];
 
 const createTask = async (req, res, next) => {
     try {
-        const { title, description = '', status, priority } = req.body || {};
+        const { title, description = '', status = 'pending', priority = 'medium' } = req.body || {};
 
         if (typeof title !== 'string' || !title.trim()) {
             return res.status(400).json({
                 success: false,
                 message: 'Task title is required'
-=======
-
-const Task = require('../models/Task');
-const mongoose = require('mongoose');
-
-// 1. CREATE TASK
-const createTask = async (req, res, next) => {
-    try {
-        const { title, description, status, priority } = req.body;
-
-        if (!title || !title.trim()) {
-            return res.status(400).json({
-                success: false,
-                message: 'Title is required'
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c
             });
         }
 
-        const task = await Task.create({
-<<<<<<< HEAD
-            title: title.trim(),
-            description,
-            status,
-            priority,
-            user: req.user.id
-=======
-            title,
-            description,
-            status,
-            priority
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c
-        });
+        if (!VALID_STATUSES.includes(status) || !VALID_PRIORITIES.includes(priority)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid task status or priority'
+            });
+        }
+
+        let task;
+        if (isDbConnected()) {
+            task = await Task.create({
+                title: title.trim(),
+                description,
+                status,
+                priority,
+                user: req.user.id
+            });
+        } else {
+            const store = readStore();
+            const now = new Date().toISOString();
+            task = {
+                _id: generateId(),
+                title: title.trim(),
+                description: typeof description === 'string' ? description.trim() : '',
+                status,
+                priority,
+                user: String(req.user.id),
+                createdAt: now,
+                updatedAt: now
+            };
+            store.tasks.unshift(task);
+            writeStore(store);
+        }
 
         return res.status(201).json({
             success: true,
             message: 'Task created successfully',
             data: task
         });
-<<<<<<< HEAD
-=======
-
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c
     } catch (error) {
         next(error);
     }
 };
 
-<<<<<<< HEAD
 const getTasks = async (req, res, next) => {
     try {
-        const tasks = await Task.find({ user: req.user.id }).sort({ createdAt: -1 });
-=======
-// 2. GET ALL TASKS
-const getTasks = async (req, res, next) => {
-    try {
-        const tasks = await Task.find().sort({ createdAt: -1 });
+        let tasks;
+        if (isDbConnected()) {
+            tasks = await Task.find({ user: req.user.id }).sort({ createdAt: -1 });
+        } else {
+            const store = readStore();
+            tasks = store.tasks
+                .filter((t) => t.user === String(req.user.id))
+                .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        }
 
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c
         return res.status(200).json({
             success: true,
             count: tasks.length,
             data: tasks
         });
-<<<<<<< HEAD
-=======
-
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c
     } catch (error) {
         next(error);
     }
 };
 
-<<<<<<< HEAD
 const getTaskById = async (req, res, next) => {
     try {
         const { id } = req.params;
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({ success: false, message: 'Invalid task ID' });
+        let task;
+
+        if (isDbConnected()) {
+            if (!mongoose.Types.ObjectId.isValid(id)) {
+                return res.status(400).json({ success: false, message: 'Invalid task ID' });
+            }
+            task = await Task.findOne({ _id: id, user: req.user.id });
+        } else {
+            const store = readStore();
+            task = store.tasks.find((t) => t._id === id && t.user === String(req.user.id));
         }
 
-        const task = await Task.findOne({ _id: id, user: req.user.id });
         if (!task) {
             return res.status(404).json({ success: false, message: 'Task not found' });
         }
 
         return res.status(200).json({ success: true, data: task });
-=======
-// 3. GET TASK BY ID
-const getTaskById = async (req, res, next) => {
-    try {
-        const { id } = req.params;
-
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({
-                success: false,
-                message: 'Invalid task ID'
-            });
-        }
-
-        const task = await Task.findById(id);
-
-        if (!task) {
-            return res.status(404).json({
-                success: false,
-                message: 'Task not found'
-            });
-        }
-
-        return res.status(200).json({
-            success: true,
-            data: task
-        });
-
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c
     } catch (error) {
         next(error);
     }
 };
 
-<<<<<<< HEAD
 const updateTask = async (req, res, next) => {
     try {
         const { id } = req.params;
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({ success: false, message: 'Invalid task ID' });
-        }
-
         const { title, description, status, priority } = req.body || {};
         const updates = {};
+
         if (title !== undefined) {
             if (typeof title !== 'string' || !title.trim()) {
                 return res.status(400).json({ success: false, message: 'Task title cannot be empty' });
             }
             updates.title = title.trim();
         }
-=======
-// 4. UPDATE TASK
-const updateTask = async (req, res, next) => {
-    try {
-        const { id } = req.params;
-
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({
-                success: false,
-                message: 'Invalid task ID'
-            });
+        if (description !== undefined) updates.description = description;
+        if (status !== undefined) {
+            if (!VALID_STATUSES.includes(status)) {
+                return res.status(400).json({ success: false, message: 'Invalid task status' });
+            }
+            updates.status = status;
+        }
+        if (priority !== undefined) {
+            if (!VALID_PRIORITIES.includes(priority)) {
+                return res.status(400).json({ success: false, message: 'Invalid task priority' });
+            }
+            updates.priority = priority;
         }
 
-        const { title, description, status, priority } = req.body;
-
-        const updates = {};
-
-        if (title !== undefined) updates.title = title;
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c
-        if (description !== undefined) updates.description = description;
-        if (status !== undefined) updates.status = status;
-        if (priority !== undefined) updates.priority = priority;
-
-<<<<<<< HEAD
         if (!Object.keys(updates).length) {
             return res.status(400).json({ success: false, message: 'No update data provided' });
         }
 
-        const task = await Task.findOneAndUpdate(
-            { _id: id, user: req.user.id },
-            { $set: updates },
-            { new: true, runValidators: true }
-        );
+        let task;
+        if (isDbConnected()) {
+            if (!mongoose.Types.ObjectId.isValid(id)) {
+                return res.status(400).json({ success: false, message: 'Invalid task ID' });
+            }
+            task = await Task.findOneAndUpdate(
+                { _id: id, user: req.user.id },
+                { $set: updates },
+                { new: true, runValidators: true }
+            );
+        } else {
+            const store = readStore();
+            const index = store.tasks.findIndex((t) => t._id === id && t.user === String(req.user.id));
+            if (index !== -1) {
+                store.tasks[index] = {
+                    ...store.tasks[index],
+                    ...updates,
+                    updatedAt: new Date().toISOString()
+                };
+                task = store.tasks[index];
+                writeStore(store);
+            }
+        }
 
         if (!task) {
             return res.status(404).json({ success: false, message: 'Task not found' });
-=======
-        if (Object.keys(updates).length === 0) {
-            return res.status(400).json({
-                success: false,
-                message: 'No update data provided'
-            });
-        }
-
-        const task = await Task.findByIdAndUpdate(
-            id,
-            { $set: updates },
-            {
-                new: true,
-                runValidators: true
-            }
-        );
-
-        if (!task) {
-            return res.status(404).json({
-                success: false,
-                message: 'Task not found'
-            });
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c
         }
 
         return res.status(200).json({
@@ -211,71 +170,41 @@ const updateTask = async (req, res, next) => {
             message: 'Task updated successfully',
             data: task
         });
-<<<<<<< HEAD
-=======
-
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c
     } catch (error) {
         next(error);
     }
 };
 
-<<<<<<< HEAD
 const deleteTask = async (req, res, next) => {
     try {
         const { id } = req.params;
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({ success: false, message: 'Invalid task ID' });
+        let task;
+
+        if (isDbConnected()) {
+            if (!mongoose.Types.ObjectId.isValid(id)) {
+                return res.status(400).json({ success: false, message: 'Invalid task ID' });
+            }
+            task = await Task.findOneAndDelete({ _id: id, user: req.user.id });
+        } else {
+            const store = readStore();
+            const index = store.tasks.findIndex((t) => t._id === id && t.user === String(req.user.id));
+            if (index !== -1) {
+                [task] = store.tasks.splice(index, 1);
+                writeStore(store);
+            }
         }
 
-        const task = await Task.findOneAndDelete({ _id: id, user: req.user.id });
         if (!task) {
             return res.status(404).json({ success: false, message: 'Task not found' });
-=======
-// 5. DELETE TASK
-const deleteTask = async (req, res, next) => {
-    try {
-        const { id } = req.params;
-
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({
-                success: false,
-                message: 'Invalid task ID'
-            });
-        }
-
-        const task = await Task.findByIdAndDelete(id);
-
-        if (!task) {
-            return res.status(404).json({
-                success: false,
-                message: 'Task not found'
-            });
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c
         }
 
         return res.status(200).json({
             success: true,
             message: 'Task deleted successfully'
         });
-<<<<<<< HEAD
-=======
-
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c
     } catch (error) {
         next(error);
     }
 };
 
-<<<<<<< HEAD
 module.exports = { createTask, getTasks, getTaskById, updateTask, deleteTask };
-=======
-// EXPORT FUNCTIONS
-module.exports = {
-    createTask,
-    getTasks,
-    getTaskById,
-    updateTask,
-    deleteTask
-};
->>>>>>> c08e1632e89c8186dc445a704aafce6845da9c6c
