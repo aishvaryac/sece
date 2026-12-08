@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import TaskForm from "../components/TaskForm";
 import TaskList from "../components/TaskList";
 import API from "../services/api";
+import socket from "../services/socket";
 
 const emptyForm = {
   title: "",
@@ -14,6 +15,7 @@ export default function Task() {
   const [tasks, setTasks] = useState([]);
   const [formData, setFormData] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
+  const [socketId, setSocketId] = useState(socket.id || "");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -37,6 +39,26 @@ export default function Task() {
     fetchTasks();
   }, [fetchTasks]);
 
+  useEffect(() => {
+    const onConnect = () => setSocketId(socket.id || "");
+    const onDisconnect = () => setSocketId("");
+
+    socket.on("connect", onConnect);
+    socket.on("disconnect", onDisconnect);
+
+    if (!socket.connected) {
+      socket.connect();
+    } else {
+      onConnect();
+    }
+
+    return () => {
+      socket.off("connect", onConnect);
+      socket.off("disconnect", onDisconnect);
+      socket.disconnect();
+    };
+  }, []);
+
   const resetForm = () => {
     setFormData(emptyForm);
     setEditingId(null);
@@ -48,6 +70,7 @@ export default function Task() {
       ...formData,
       title: formData.title.trim(),
       description: formData.description.trim(),
+      socketId: socket.id || socketId || "",
     };
     if (!payload.title) {
       setError("Please enter a task title.");
@@ -108,6 +131,12 @@ export default function Task() {
           <p className="text-sm font-semibold uppercase tracking-widest text-blue-700">PulseWorks AI</p>
           <h1 className="mt-2 text-3xl font-bold text-slate-900">Task Management</h1>
           <p className="mt-2 text-slate-600">Create, update, view and delete your tasks.</p>
+          <p className="mt-2 text-xs text-slate-500">
+            Active Socket ID:{" "}
+            <code className="rounded bg-white px-2 py-0.5 font-mono text-slate-800">
+              {socketId || "Connecting..."}
+            </code>
+          </p>
         </header>
 
         <section className="mb-8 rounded-2xl bg-white p-6 shadow-sm">

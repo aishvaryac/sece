@@ -8,7 +8,13 @@ const VALID_PRIORITIES = ['low', 'medium', 'high'];
 
 const createTask = async (req, res, next) => {
     try {
-        const { title, description = '', status = 'pending', priority = 'medium' } = req.body || {};
+        const {
+            title,
+            description = '',
+            status = 'pending',
+            priority = 'medium',
+            socketId = ''
+        } = req.body || {};
 
         if (typeof title !== 'string' || !title.trim()) {
             return res.status(400).json({
@@ -24,6 +30,8 @@ const createTask = async (req, res, next) => {
             });
         }
 
+        const cleanSocketId = typeof socketId === 'string' ? socketId.trim().slice(0, 128) : '';
+
         let task;
         if (isDbConnected()) {
             task = await Task.create({
@@ -31,7 +39,8 @@ const createTask = async (req, res, next) => {
                 description,
                 status,
                 priority,
-                user: req.user.id
+                user: req.user.id,
+                socketId: cleanSocketId
             });
         } else {
             const store = readStore();
@@ -43,11 +52,17 @@ const createTask = async (req, res, next) => {
                 status,
                 priority,
                 user: String(req.user.id),
+                socketId: cleanSocketId,
                 createdAt: now,
                 updatedAt: now
             };
             store.tasks.unshift(task);
             writeStore(store);
+        }
+
+        const io = req.app?.get('io');
+        if (io) {
+            io.emit('task:created', task);
         }
 
         return res.status(201).json({
@@ -110,7 +125,7 @@ const getTaskById = async (req, res, next) => {
 const updateTask = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const { title, description, status, priority } = req.body || {};
+        const { title, description, status, priority, socketId } = req.body || {};
         const updates = {};
 
         if (title !== undefined) {
@@ -131,6 +146,9 @@ const updateTask = async (req, res, next) => {
                 return res.status(400).json({ success: false, message: 'Invalid task priority' });
             }
             updates.priority = priority;
+        }
+        if (typeof socketId === 'string' && socketId.trim()) {
+            updates.socketId = socketId.trim().slice(0, 128);
         }
 
         if (!Object.keys(updates).length) {
@@ -165,6 +183,11 @@ const updateTask = async (req, res, next) => {
             return res.status(404).json({ success: false, message: 'Task not found' });
         }
 
+        const io = req.app?.get('io');
+        if (io) {
+            io.emit('task:updated', task);
+        }
+
         return res.status(200).json({
             success: true,
             message: 'Task updated successfully',
@@ -196,6 +219,11 @@ const deleteTask = async (req, res, next) => {
 
         if (!task) {
             return res.status(404).json({ success: false, message: 'Task not found' });
+        }
+
+        const io = req.app?.get('io');
+        if (io) {
+            io.emit('task:deleted', { _id: id });
         }
 
         return res.status(200).json({

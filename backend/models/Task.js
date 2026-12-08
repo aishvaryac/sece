@@ -31,6 +31,12 @@ const taskSchema = new mongoose.Schema(
             type: mongoose.Schema.Types.ObjectId,
             ref: 'User',
             required: true
+        },
+
+        // Socket ID from which the task was created/updated
+        socketId: {
+            type: String,
+            default: ''
         }
     },
     {

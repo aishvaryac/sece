@@ -1,15 +1,17 @@
+
 {
-  "name": "pulseworks-ai-fullstack",
+  "name": "supertest-learning",
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "npm --prefix front run dev",
-    "build": "npm --prefix front run build",
-    "server": "npm --prefix backend run dev",
-    "start": "node backend/server.js",
-    "install-all": "npm --prefix backend install && npm --prefix front install"
+    "start": "node app.js",
+    "test": "jest --runInBand"
   },
   "dependencies": {
-    "express-rate-limit": "^8.7.5"
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "jest": "^30.2.0",
+    "supertest": "^7.1.4"
   }
 }

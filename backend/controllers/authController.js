@@ -27,6 +27,7 @@ const registerUser = async (req, res) => {
         const normalizedEmail = email.trim().toLowerCase();
         const hashedPassword = await bcrypt.hash(password, 10);
 
+        let createdUser;
         if (isDbConnected()) {
             const existingUser = await User.findOne({ email: normalizedEmail });
             if (existingUser) {
@@ -39,9 +40,10 @@ const registerUser = async (req, res) => {
             const newUser = new User({
                 name: name.trim(),
                 email: normalizedEmail,
-                password: hashedPassword
+                password: hashedPassword,
+                socketId: ''
             });
-            await newUser.save();
+            createdUser = await newUser.save();
         } else {
             const store = readStore();
             const existingUser = store.users.find((u) => u.email === normalizedEmail);
@@ -51,21 +53,31 @@ const registerUser = async (req, res) => {
                     msg: 'User already exists'
                 });
             }
-            store.users.push({
+            createdUser = {
                 _id: generateId(),
                 name: name.trim(),
                 email: normalizedEmail,
                 password: hashedPassword,
                 role: 'user',
+                socketId: '',
                 createdAt: new Date().toISOString(),
                 updatedAt: new Date().toISOString()
-            });
+            };
+            store.users.push(createdUser);
             writeStore(store);
         }
 
         return res.status(201).json({
             success: true,
-            msg: 'User registered successfully'
+            msg: 'User registered successfully',
+            user: {
+                _id: createdUser._id,
+                id: createdUser._id,
+                name: createdUser.name,
+                email: createdUser.email,
+                role: createdUser.role || 'user',
+                socketId: createdUser.socketId || ''
+            }
         });
     } catch (error) {
         console.error('Registration Error:', error);
@@ -146,10 +158,12 @@ const loginUser = async (req, res) => {
             msg: 'Login successful',
             token,
             user: {
+                _id: user._id,
                 id: user._id,
                 name: user.name,
                 email: user.email,
-                role: user.role || 'user'
+                role: user.role || 'user',
+                socketId: user.socketId || ''
             }
         });
     } catch (error) {

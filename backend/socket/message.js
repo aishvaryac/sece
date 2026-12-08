@@ -1,13 +1,86 @@
 const mongoose = require('mongoose');
 const Message = require('../models/Message');
+const User = require('../models/User');
 const openrouter = require('../config/openrouter');
 const { readStore, writeStore, generateId } = require('../utils/localStore');
 
 const isDbConnected = () => mongoose.connection.readyState === 1;
 
-async function saveMessage({ sender = 'User', role = 'user', message, socketId = '', room = 'general' }) {
+function formatMessageDoc(doc) {
+    return {
+        _id: doc._id ? doc._id.toString() : '',
+        sender: doc.sender,
+        userId: doc.userId ? doc.userId.toString() : null,
+        role: doc.role,
+        message: doc.message,
+        socketId: doc.socketId || '',
+        room: doc.room,
+        time: doc.time,
+        createdAt: doc.createdAt
+    };
+}
+
+async function updateUserSocket(userId, socketId) {
+    if (!userId) return null;
+    const cleanId = String(userId).trim();
+    const cleanSocketId = typeof socketId === 'string' ? socketId.trim().slice(0, 128) : '';
+
+    if (isDbConnected()) {
+        if (!mongoose.Types.ObjectId.isValid(cleanId)) return null;
+        const updated = await User.findByIdAndUpdate(
+            cleanId,
+            {
+                $set: {
+                    socketId: cleanSocketId,
+                    lastSocketConnectedAt: cleanSocketId ? new Date() : null
+                }
+            },
+            { new: true }
+        ).select('-password');
+        return updated;
+    }
+
+    const store = readStore();
+    const idx = store.users.findIndex((u) => String(u._id) === cleanId);
+    if (idx === -1) return null;
+    store.users[idx] = {
+        ...store.users[idx],
+        socketId: cleanSocketId,
+        lastSocketConnectedAt: cleanSocketId ? new Date().toISOString() : null,
+        updatedAt: new Date().toISOString()
+    };
+    writeStore(store);
+    const { password, ...safeUser } = store.users[idx];
+    return safeUser;
+}
+
+async function clearUserSocket(userId, expectedSocketId) {
+    if (!userId || !expectedSocketId) return;
+    const cleanId = String(userId).trim();
+
+    if (isDbConnected()) {
+        if (!mongoose.Types.ObjectId.isValid(cleanId)) return;
+        await User.findOneAndUpdate(
+            { _id: cleanId, socketId: expectedSocketId },
+            { $set: { socketId: '' } }
+        );
+        return;
+    }
+
+    const store = readStore();
+    const idx = store.users.findIndex((u) => String(u._id) === cleanId && u.socketId === expectedSocketId);
+    if (idx !== -1) {
+        store.users[idx].socketId = '';
+        store.users[idx].updatedAt = new Date().toISOString();
+        writeStore(store);
+    }
+}
+
+async function saveMessage({ sender = 'User', userId = null, role = 'user', message, socketId = '', room = 'general' }) {
     const cleanMessage = typeof message === 'string' ? message.trim().slice(0, 2000) : '';
     const cleanSender = typeof sender === 'string' && sender.trim() ? sender.trim().slice(0, 60) : 'User';
+    const cleanSocketId = typeof socketId === 'string' ? socketId.trim().slice(0, 128) : '';
+    const validObjectId = userId && mongoose.Types.ObjectId.isValid(String(userId)) ? String(userId) : null;
     const time = new Date().toLocaleTimeString();
 
     if (!cleanMessage) return null;
@@ -15,31 +88,24 @@ async function saveMessage({ sender = 'User', role = 'user', message, socketId =
     if (isDbConnected()) {
         const doc = await Message.create({
             sender: cleanSender,
+            userId: validObjectId,
             role,
             message: cleanMessage,
-            socketId,
+            socketId: cleanSocketId,
             room,
             time
         });
-        return {
-            _id: doc._id.toString(),
-            sender: doc.sender,
-            role: doc.role,
-            message: doc.message,
-            socketId: doc.socketId,
-            room: doc.room,
-            time: doc.time,
-            createdAt: doc.createdAt
-        };
+        return formatMessageDoc(doc);
     }
 
     const store = readStore();
     const record = {
         _id: generateId(),
         sender: cleanSender,
+        userId: userId ? String(userId) : null,
         role,
         message: cleanMessage,
-        socketId,
+        socketId: cleanSocketId,
         room,
         time,
         createdAt: new Date().toISOString()
@@ -58,16 +124,7 @@ async function getRecentMessages(room = 'general', limit = 50) {
             .sort({ createdAt: -1 })
             .limit(limit)
             .lean();
-        return docs.reverse().map((doc) => ({
-            _id: doc._id.toString(),
-            sender: doc.sender,
-            role: doc.role,
-            message: doc.message,
-            socketId: doc.socketId,
-            room: doc.room,
-            time: doc.time,
-            createdAt: doc.createdAt
-        }));
+        return docs.reverse().map(formatMessageDoc);
     }
 
     const store = readStore();
@@ -96,7 +153,12 @@ const handleMessage = (io, socket) => {
             const history = await getRecentMessages(room, 50);
             socket.emit('chat:history', history);
             if (typeof acknowledge === 'function') {
-                acknowledge({ success: true, count: history.length, storage: isDbConnected() ? 'mongodb' : 'local-fallback' });
+                acknowledge({
+                    success: true,
+                    count: history.length,
+                    socketId: socket.id,
+                    storage: isDbConnected() ? 'mongodb' : 'local-fallback'
+                });
             }
         } catch (error) {
             console.error('[Socket.IO] chat:history error:', error.message);
@@ -121,10 +183,19 @@ const handleMessage = (io, socket) => {
                 ? data.room.trim().slice(0, 40)
                 : 'general';
 
-            console.log('[Socket.IO] Chat message received:', text, '| Socket ID:', socket.id);
+            const effectiveUserId = data?.userId || socket.data?.userId || null;
+
+            console.log('[Socket.IO] Chat message received:', text, '| Socket ID:', socket.id, '| User _id:', effectiveUserId || 'guest');
+
+            if (effectiveUserId) {
+                updateUserSocket(effectiveUserId, socket.id).catch((err) => {
+                    console.error('[Socket.IO] Failed updating user socketId:', err.message);
+                });
+            }
 
             const savedUserMsg = await saveMessage({
-                sender: data?.sender || 'User',
+                sender: data?.sender || socket.data?.userName || 'User',
+                userId: effectiveUserId,
                 role: 'user',
                 message: text,
                 socketId: socket.id,
@@ -137,6 +208,7 @@ const handleMessage = (io, socket) => {
                 acknowledge({
                     success: true,
                     data: savedUserMsg,
+                    socketId: socket.id,
                     storage: isDbConnected() ? 'mongodb' : 'local-fallback'
                 });
             }
@@ -153,15 +225,19 @@ const handleMessage = (io, socket) => {
                     if (aiText) {
                         const savedAiMsg = await saveMessage({
                             sender: 'PulseWorks AI',
+                            userId: effectiveUserId,
                             role: 'assistant',
                             message: aiText,
-                            socketId: 'server-ai',
+                            socketId: `server-ai (${socket.id})`,
                             room
                         });
                         io.emit('receive_message', savedAiMsg);
                     }
                 } catch (aiErr) {
                     console.error('[Socket.IO] AI reply failed:', aiErr.message);
+                    socket.emit('chat:ai_error', {
+                        message: aiErr.message || 'OpenRouter AI reply failed.'
+                    });
                 }
             }
         } catch (error) {
@@ -196,3 +272,5 @@ module.exports = handleMessage;
 module.exports.saveMessage = saveMessage;
 module.exports.getRecentMessages = getRecentMessages;
 module.exports.clearMessages = clearMessages;
+module.exports.updateUserSocket = updateUserSocket;
+module.exports.clearUserSocket = clearUserSocket;

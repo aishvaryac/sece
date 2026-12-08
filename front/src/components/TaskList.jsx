@@ -1,4 +1,3 @@
-
 import React from "react";
 
 const TaskList = ({ tasks, onEdit, onDelete }) => {
@@ -33,9 +32,22 @@ const TaskList = ({ tasks, onEdit, onDelete }) => {
                         <strong>Status:</strong> {task.status}
                     </p>
 
-                    <p className="mb-4">
+                    <p className="mb-2">
                         <strong>Priority:</strong> {task.priority}
                     </p>
+
+                    <div className="mb-4 flex flex-wrap gap-2 text-xs text-slate-500 font-mono">
+                        {task._id && (
+                            <span className="rounded bg-slate-100 px-2 py-0.5">
+                                _id: {task._id}
+                            </span>
+                        )}
+                        {task.socketId && (
+                            <span className="rounded bg-blue-50 px-2 py-0.5 text-blue-800">
+                                socketId: {task.socketId}
+                            </span>
+                        )}
+                    </div>
 
                     <div className="flex gap-3">
 

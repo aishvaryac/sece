@@ -52,6 +52,7 @@ const io = new Server(server, {
 const chatSocket = require('./socket/chatSocket');
 const { getRecentMessages, clearMessages } = require('./socket/message');
 
+app.set('io', io);
 chatSocket(io);
 
 app.use(helmet({

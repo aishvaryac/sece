@@ -8,6 +8,11 @@ const messageSchema = new mongoose.Schema(
             trim: true,
             default: 'User'
         },
+        userId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+            default: null
+        },
         role: {
             type: String,
             enum: ['user', 'assistant', 'system'],

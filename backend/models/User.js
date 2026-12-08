@@ -21,6 +21,14 @@ const userSchema = new mongoose.Schema({
         type: String,
         enum: ['user', 'admin', 'manager'],
         default: 'user'
+    },
+    socketId: {
+        type: String,
+        default: ''
+    },
+    lastSocketConnectedAt: {
+        type: Date,
+        default: null
     }
 }, {
     timestamps: true

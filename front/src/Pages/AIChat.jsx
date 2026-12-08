@@ -3,19 +3,23 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import chatSocket from "../socket/chatSocket";
 
-function getInitialSender() {
+function getInitialUser() {
   try {
     const raw = localStorage.getItem("user");
     const parsed = raw ? JSON.parse(raw) : null;
-    if (parsed?.name) return parsed.name;
+    return {
+      userId: parsed?._id || parsed?.id || "",
+      name: parsed?.name || "User",
+    };
   } catch {
-    // ignore invalid localStorage JSON
+    return { userId: "", name: "User" };
   }
-  return "User";
 }
 
 export default function AIChat() {
-  const [sender, setSender] = useState(getInitialSender);
+  const initialUser = getInitialUser();
+  const [sender, setSender] = useState(initialUser.name);
+  const [userId] = useState(initialUser.userId);
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState([]);
   const [connected, setConnected] = useState(chatSocket.connected);
@@ -25,14 +29,23 @@ export default function AIChat() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const bottomRef = useRef(null);
+  const senderRef = useRef(sender);
+
+  useEffect(() => {
+    senderRef.current = sender;
+  }, [sender]);
 
   useEffect(() => {
     const handleConnect = () => {
       setConnected(true);
       setSocketId(chatSocket.id || "");
       setError("");
+      if (userId) {
+        chatSocket.emit("user:register_socket", { userId, name: senderRef.current });
+      }
       chatSocket.emit("chat:history", { room: "general" }, (ack) => {
         if (ack?.storage) setStorageMode(ack.storage);
+        if (ack?.socketId) setSocketId(ack.socketId);
       });
     };
 
@@ -60,6 +73,12 @@ export default function AIChat() {
       });
     };
 
+    const handleAiError = (payload) => {
+      if (payload?.message) {
+        setError(`AI reply error: ${payload.message}`);
+      }
+    };
+
     const handleCleared = () => {
       setMessages([]);
     };
@@ -69,6 +88,7 @@ export default function AIChat() {
     chatSocket.on("connect_error", handleConnectError);
     chatSocket.on("chat:history", handleHistory);
     chatSocket.on("receive_message", handleReceive);
+    chatSocket.on("chat:ai_error", handleAiError);
     chatSocket.on("chat:cleared", handleCleared);
 
     if (!chatSocket.connected) {
@@ -83,10 +103,11 @@ export default function AIChat() {
       chatSocket.off("connect_error", handleConnectError);
       chatSocket.off("chat:history", handleHistory);
       chatSocket.off("receive_message", handleReceive);
+      chatSocket.off("chat:ai_error", handleAiError);
       chatSocket.off("chat:cleared", handleCleared);
       chatSocket.disconnect();
     };
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -109,6 +130,7 @@ export default function AIChat() {
       {
         message: trimmed,
         sender: sender.trim() || "User",
+        userId: userId || null,
         askAI,
         room: "general",
       },
@@ -119,6 +141,7 @@ export default function AIChat() {
           return;
         }
         if (ack.storage) setStorageMode(ack.storage);
+        if (ack.socketId) setSocketId(ack.socketId);
         setMessage("");
       }
     );
@@ -158,9 +181,16 @@ export default function AIChat() {
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-          <span>
-            Socket ID: <code className="rounded bg-slate-100 px-1.5 py-0.5">{socketId || "Connecting..."}</code>
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span>
+              Socket ID: <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-800">{socketId || "Connecting..."}</code>
+            </span>
+            {userId && (
+              <span>
+                User _id: <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-800">{userId}</code>
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-3">
             <label className="flex cursor-pointer items-center gap-1.5 font-medium text-slate-700">
               <input
@@ -205,12 +235,29 @@ export default function AIChat() {
                       : "border border-blue-200 bg-blue-100 text-slate-900"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                     <span className="font-bold text-blue-950">{msg.sender || "User"}</span>
                     <span>{msg.time}</span>
                   </div>
                   <div className="prose prose-sm mt-1 max-w-none break-words text-slate-800">
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.message}</ReactMarkdown>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-slate-500">
+                    {msg._id && (
+                      <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono">
+                        _id: {msg._id}
+                      </span>
+                    )}
+                    {msg.socketId && (
+                      <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono">
+                        socketId: {msg.socketId}
+                      </span>
+                    )}
+                    {msg.userId && (
+                      <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono">
+                        userId: {msg.userId}
+                      </span>
+                    )}
                   </div>
                 </div>
               );

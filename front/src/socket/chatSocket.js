@@ -1,4 +1,5 @@
 import { io } from "socket.io-client";
+import { getSocketAuthPayload } from "../services/socket";
 
 const socketUrl =
   import.meta.env.VITE_SOCKET_URL ||
@@ -8,6 +9,9 @@ const chatSocket = io(socketUrl, {
   autoConnect: false,
   withCredentials: true,
   transports: ["websocket", "polling"],
+  auth: (cb) => {
+    cb(getSocketAuthPayload());
+  },
 });
 
 export default chatSocket;

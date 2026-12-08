@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from "react";
-import socket from "../services/socket";
+import socket, { getSocketAuthPayload } from "../services/socket";
 
 export default function SendMessage() {
+  const authUser = getSocketAuthPayload();
   const [message, setMessage] = useState("Hello Server!");
   const [connected, setConnected] = useState(socket.connected);
   const [socketId, setSocketId] = useState(socket.id || "");
+  const [lastDocId, setLastDocId] = useState("");
   const [response, setResponse] = useState("");
   const [history, setHistory] = useState([]);
   const [sending, setSending] = useState(false);
@@ -31,7 +33,10 @@ export default function SendMessage() {
       if (!data?.message) return;
       setHistory((prev) => [
         {
-          id: `${Date.now()}-${Math.random()}`,
+          id: data._id || `${Date.now()}-${Math.random()}`,
+          docId: data._id || "",
+          userId: data.userId || "",
+          sender: data.sender || "",
           senderId: data.socketId || "unknown",
           sent: data.originalMessage || data.message,
           reply: data.message,
@@ -73,20 +78,29 @@ export default function SendMessage() {
     setSending(true);
     setError("");
     setResponse("");
-    socket.timeout(5000).emit("about:send-message", { message: trimmed }, (timeoutError, data) => {
-      setSending(false);
-      if (timeoutError) {
-        setError("Server did not respond within 5 seconds.");
-        return;
+    socket.timeout(5000).emit(
+      "about:send-message",
+      {
+        message: trimmed,
+        sender: authUser.name || "Guest",
+        userId: authUser.userId || null,
+      },
+      (timeoutError, data) => {
+        setSending(false);
+        if (timeoutError) {
+          setError("Server did not respond within 5 seconds.");
+          return;
+        }
+        if (!data?.success) {
+          setError(data?.message || "The server could not process the message.");
+          return;
+        }
+        setResponse(data.message);
+        setSocketId(data.socketId || socket.id || "");
+        setLastDocId(data._id || "");
+        console.log("[Frontend] Server acknowledgement:", data);
       }
-      if (!data?.success) {
-        setError(data?.message || "The server could not process the message.");
-        return;
-      }
-      setResponse(data.message);
-      setSocketId(data.socketId || socket.id || "");
-      console.log("[Frontend] Server acknowledgement:", data);
-    });
+    );
   };
 
   return (
@@ -158,6 +172,18 @@ export default function SendMessage() {
             {socketId || "Waiting for connection..."}
           </span>
         </p>
+        {authUser.userId && (
+          <p>
+            <strong>User _id (ObjectId):</strong>{" "}
+            <span className="break-all font-mono text-xs text-slate-700">{authUser.userId}</span>
+          </p>
+        )}
+        {lastDocId && (
+          <p>
+            <strong>Saved Message _id (ObjectId):</strong>{" "}
+            <span className="break-all font-mono text-xs text-slate-700">{lastDocId}</span>
+          </p>
+        )}
         {response && (
           <p className="text-green-700">
             <strong>Server response:</strong> {response}
@@ -186,10 +212,14 @@ export default function SendMessage() {
             {history.map((item) => (
               <li key={item.id} className="rounded border border-slate-100 bg-slate-50 p-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                  <span>{item.isSelf ? "You" : `Client ${item.senderId}`}</span>
+                  <span>{item.isSelf ? "You" : item.sender || `Client ${item.senderId}`}</span>
                   <span>{new Date(item.receivedAt).toLocaleTimeString()}</span>
                 </div>
                 <p className="mt-1 font-medium text-slate-800">{item.reply}</p>
+                <div className="mt-1 flex flex-wrap gap-2 font-mono text-[11px] text-slate-500">
+                  <span>socketId: {item.senderId}</span>
+                  {item.docId && <span>_id: {item.docId}</span>}
+                </div>
               </li>
             ))}
           </ul>
