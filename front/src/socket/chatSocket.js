@@ -1,23 +1,11 @@
 import { io } from "socket.io-client";
+import { getSocketAuthPayload } from "../services/socket";
 
 const configuredSocketUrl = (import.meta.env.VITE_SOCKET_URL || "").trim();
 const configuredApiUrl = (import.meta.env.VITE_API_URL || "").trim();
 const socketUrl = (configuredSocketUrl || configuredApiUrl ||
   (import.meta.env.DEV ? "http://localhost:3000" : window.location.origin)
 ).replace(/\/$/, "");
-
-export function getSocketAuthPayload() {
-  const token = localStorage.getItem("token") || "";
-  let userId = "";
-  let name = "";
-  try {
-    const raw = localStorage.getItem("user");
-    const parsed = raw ? JSON.parse(raw) : null;
-    userId = parsed?._id || parsed?.id || "";
-    name = parsed?.name || "";
-  } catch { /* Ignore malformed local storage data. */ }
-  return { token, userId, name };
-}
 
 const chatSocket = io(socketUrl, {
   autoConnect: false,
