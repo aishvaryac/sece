@@ -1,19 +1,12 @@
-import React, { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 export default function Navbar() {
   const navigate = useNavigate();
-  const location = useLocation();
-  const [loggedIn, setLoggedIn] = useState(Boolean(localStorage.getItem("token")));
-
-  useEffect(() => {
-    setLoggedIn(Boolean(localStorage.getItem("token")));
-  }, [location]);
+  const loggedIn = Boolean(localStorage.getItem("token"));
 
   const logout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
-    setLoggedIn(false);
     navigate("/login", { replace: true });
   };
 

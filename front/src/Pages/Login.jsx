@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { API_BASE_URL } from "../services/api";
 
@@ -37,7 +37,7 @@ export default function Login() {
       localStorage.setItem("token", data.token);
       localStorage.setItem("user", JSON.stringify(data.user || {}));
       navigate("/tasks", { replace: true });
-    } catch (err) {
+    } catch {
       setError("Cannot connect to the backend. Make sure it is running.");
     } finally {
       setLoading(false);

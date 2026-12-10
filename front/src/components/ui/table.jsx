@@ -1,6 +1,4 @@
 
-import React from "react";
-
 const Table = ({ users = [] }) => {
   return (
     <div className="p-5">

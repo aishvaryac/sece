@@ -1,4 +1,3 @@
-import React from "react";
 import useCount from "../hooks/Count";
 import Parent from "../components/Parent";
 import StudentContext from "../content/StudentContext";

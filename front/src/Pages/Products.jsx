@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
 
@@ -24,7 +24,31 @@ const Products = () => {
   };
 
   useEffect(() => {
-    getProducts();
+    let ignore = false;
+
+    const loadProducts = async () => {
+      try {
+        const response = await axios.get("https://fakestoreapi.com/products", {
+          timeout: 10000,
+        });
+        if (!ignore) {
+          setProducts(Array.isArray(response.data) ? response.data : []);
+          setError("");
+        }
+      } catch (err) {
+        if (!ignore) {
+          console.error("Error fetching products:", err);
+          setError("Could not load products right now. Please try again.");
+        }
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    };
+
+    loadProducts();
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   if (loading) {

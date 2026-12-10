@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import TaskForm from "../components/TaskForm";
 import TaskList from "../components/TaskList";
 import API from "../services/api";
@@ -36,8 +36,27 @@ export default function Task() {
   }, []);
 
   useEffect(() => {
-    fetchTasks();
-  }, [fetchTasks]);
+    let ignore = false;
+
+    const loadTasks = async () => {
+      try {
+        const response = await API.get("/tasks/getTask");
+        const result = response.data?.data ?? response.data;
+        if (!ignore) setTasks(Array.isArray(result) ? result : []);
+      } catch (err) {
+        if (!ignore) {
+          setError(err.response?.data?.message || "Could not load tasks. Check that the backend and MongoDB are running.");
+        }
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    };
+
+    loadTasks();
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   useEffect(() => {
     const onConnect = () => setSocketId(socket.id || "");

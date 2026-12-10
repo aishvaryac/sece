@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import socket, { getSocketAuthPayload } from "../services/socket";
 
 export default function SendMessage() {

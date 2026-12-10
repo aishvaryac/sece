@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import useCount from "../hooks/Count";
 import { API_BASE_URL } from "../services/api";
 

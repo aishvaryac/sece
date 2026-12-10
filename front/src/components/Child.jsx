@@ -1,11 +1,5 @@
-{
-    import React from 'react'
-    
-    const Child = () => {
-      return (
-        <div>Greeting</div>
-      )
-    }
-    
-    export default Child
-}
+const Child = () => {
+  return <div>Greeting</div>;
+};
+
+export default Child;

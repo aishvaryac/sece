@@ -1,5 +1,3 @@
-
-import React from "react";
 import Count from "../hooks/Count";
 
 const Service = () => {
@@ -15,6 +13,15 @@ const Service = () => {
         </p>
 
         <Count />
+
+        <a
+          href="https://sece-lyart.vercel.app/login"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-6 inline-block rounded-lg bg-blue-600 px-6 py-3 text-white hover:bg-blue-700"
+        >
+          Login
+        </a>
       </div>
     </div>
   );

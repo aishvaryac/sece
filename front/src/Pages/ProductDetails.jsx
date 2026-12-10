@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
 import { useParams, Link } from "react-router-dom";
 
@@ -10,26 +10,32 @@ const ProductDetails = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const getProductDetails = async () => {
-    try {
-      setLoading(true);
-      setError("");
-
-      const response = await axios.get(
-        `https://fakestoreapi.com/products/${id}`
-      );
-
-      setProduct(response.data);
-    } catch (error) {
-      console.error(error);
-      setError("Unable to fetch product details");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    getProductDetails();
+    let ignore = false;
+
+    const loadProductDetails = async () => {
+      try {
+        const response = await axios.get(
+          `https://fakestoreapi.com/products/${id}`
+        );
+        if (!ignore) {
+          setProduct(response.data);
+          setError("");
+        }
+      } catch (error) {
+        if (!ignore) {
+          console.error(error);
+          setError("Unable to fetch product details");
+        }
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    };
+
+    loadProductDetails();
+    return () => {
+      ignore = true;
+    };
   }, [id]);
 
   if (loading) {
