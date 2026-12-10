@@ -19,18 +19,19 @@ const server = http.createServer(app);
 const PORT = process.env.PORT || 3000;
 
 const allowedOrigins = [
-    process.env.CLIENT_URL,
+    ...String(process.env.CLIENT_URL || '').split(',').map((value) => value.trim()),
     'http://localhost:5173',
+    'http://localhost:4173',
     'http://localhost:3000',
     'http://127.0.0.1:5173',
+    'http://127.0.0.1:4173',
     'http://127.0.0.1:3000'
 ].filter(Boolean);
 
 const corsOriginCheck = (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin) || origin.endsWith('.loca.lt') || origin.endsWith('.lhr.life') || origin.endsWith('.trycloudflare.com') || origin.endsWith('.onrender.com')) {
-        return callback(null, true);
-    }
-    return callback(null, true);
+    // Requests without an Origin header (health checks and server-to-server calls) are allowed.
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error(`CORS blocked origin: ${origin}`));
 };
 
 app.set('trust proxy', 1);
@@ -40,6 +41,7 @@ app.use(cors({
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     credentials: true
 }));
+app.options(/.*/, cors({ origin: corsOriginCheck, credentials: true }));
 
 const io = new Server(server, {
     cors: {
@@ -148,7 +150,7 @@ app.use((err, req, res, next) => {
 });
 
 server.listen(PORT, () => {
-    console.log(`PulseWorks backend running at http://localhost:${PORT}`);
+    console.log(`PulseWorks backend listening on port ${PORT}`);
     console.log(`AI endpoint: POST http://localhost:${PORT}/ai/ask`);
     console.log('Socket.IO server ready for frontend connections');
     connectDB().catch(err => {

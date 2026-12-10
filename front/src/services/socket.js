@@ -1,8 +1,10 @@
 import { io } from "socket.io-client";
 
-const socketUrl =
-  import.meta.env.VITE_SOCKET_URL ||
-  (import.meta.env.DEV ? "http://localhost:3000" : window.location.origin);
+const configuredSocketUrl = (import.meta.env.VITE_SOCKET_URL || "").trim();
+const configuredApiUrl = (import.meta.env.VITE_API_URL || "").trim();
+const socketUrl = (configuredSocketUrl || configuredApiUrl ||
+  (import.meta.env.DEV ? "http://localhost:3000" : window.location.origin)
+).replace(/\/$/, "");
 
 export function getSocketAuthPayload() {
   const token = localStorage.getItem("token") || "";
@@ -13,9 +15,7 @@ export function getSocketAuthPayload() {
     const parsed = raw ? JSON.parse(raw) : null;
     userId = parsed?._id || parsed?.id || "";
     name = parsed?.name || "";
-  } catch {
-    // ignore invalid JSON
-  }
+  } catch { /* Ignore malformed local storage data. */ }
   return { token, userId, name };
 }
 
@@ -23,9 +23,11 @@ const socket = io(socketUrl, {
   autoConnect: false,
   withCredentials: true,
   transports: ["websocket", "polling"],
-  auth: (cb) => {
-    cb(getSocketAuthPayload());
-  },
+  auth: (callback) => callback(getSocketAuthPayload()),
+  reconnection: true,
+  reconnectionAttempts: 10,
+  reconnectionDelay: 1000,
+  timeout: 20000,
 });
 
 export default socket;
